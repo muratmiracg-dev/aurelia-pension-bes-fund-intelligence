@@ -40,6 +40,33 @@ class DataContractRejectionTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, message):
             load(self.directory)
 
+    def relabel_dates(self, mapping):
+        for name in ("fund_prices.csv", "benchmarks.csv"):
+            table = self.read(name)
+            table["date"] = table["date"].map(mapping)
+            self.write(name, table.dropna(subset=["date"]))
+
+    def test_weekly_nav_is_rejected(self):
+        # 1,200+ weekly rows pass the history and grid controls, but every metric would
+        # treat them as trading days (sqrt(252) volatility, "1Y" = 252 weeks).
+        dates = sorted(self.read("fund_prices.csv")["date"].unique())
+        start = pd.Timestamp("2000-01-03")
+        weekly = {d: (start + pd.Timedelta(weeks=i)).strftime("%Y-%m-%d")
+                  for i, d in enumerate(dates)}
+        self.relabel_dates(weekly)
+        self.assertRejected("NAV dates must be daily trading days")
+
+    def test_long_gap_is_rejected_but_holiday_break_is_accepted(self):
+        dates = sorted(self.read("fund_prices.csv")["date"].unique())
+        holiday = {d: (None if "2024-06-17" <= d <= "2024-06-21" else d) for d in dates}
+        self.relabel_dates(holiday)
+        load(self.directory)  # nine calendar days without a NAV (Kurban Bayrami) is fine
+        for name in ("fund_prices.csv", "benchmarks.csv"):
+            (self.directory / name).write_bytes((self.source / name).read_bytes())
+        missing_month = {d: (None if "2025-03-01" <= d <= "2025-03-31" else d) for d in dates}
+        self.relabel_dates(missing_month)
+        self.assertRejected("longest gap is 32 days")
+
     def test_missing_column(self):
         self.write("fund_prices.csv", self.read("fund_prices.csv").drop(columns="nav"))
         self.assertRejected(r"Missing columns: \['nav'\]")

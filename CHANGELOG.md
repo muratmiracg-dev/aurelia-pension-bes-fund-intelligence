@@ -1,5 +1,15 @@
 # Change notes
 
+## 1 December 2026 — Daily-frequency ingestion control
+
+### Fixed
+- Weekly or monthly NAV files passed every ingestion control, yet every metric treats one row
+  as one trading day: volatility was scaled by sqrt(252), "1Y" meant the last 252 rows (about
+  five years of weekly data), annual return used 252 rows per year and VaR was labelled
+  one-day. `load()` now requires daily trading-day dates (>= 90% of gaps <= 3 calendar days,
+  none longer than 14 days; holiday breaks such as a nine-day Bayram pass) and reports the
+  new "Daily observation frequency" control (13 controls). Demo results are unchanged.
+
 ## 20 November 2026 — Statistical VaR backtest
 
 ### Added
