@@ -13,6 +13,13 @@ CODES = ["HS", "BA", "AL", "PP", "DG"]
 # decimal shift (x10, x0.01), a unit change or an unadjusted 2:1 split always crosses it,
 # even on a day the market itself moves a few percent.
 NAV_JUMP_BOUNDS = (2 / 3, 1.5)
+# Every return, VaR and annualisation step treats one row as one trading day (252 per
+# year, one-day VaR, "1Y" = last 252 rows). Weekly or monthly NAV satisfied every other
+# control and silently produced e.g. sqrt(252)-scaled weekly volatility. Weekend gaps
+# (3 days) are ordinary; holiday closures such as a nine-day Bayram break must still pass.
+DAILY_GAP_DAYS = 3
+DAILY_GAP_MIN_SHARE = 0.9
+MAX_GAP_DAYS = 14
 
 
 def generate(directory: Path) -> None:
@@ -122,6 +129,14 @@ def load(directory: Path) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, lis
     bench = benchmarks.pivot(index="date", columns="category", values="nav").sort_index()
     if wide.isna().any().any() or bench.isna().any().any() or not wide.index.equals(bench.index):
         raise ValueError("All series require an identical complete date grid; no silent fill")
+    gaps = wide.index.to_series().diff().dt.days.iloc[1:]
+    if (gaps > MAX_GAP_DAYS).any() or gaps.le(DAILY_GAP_DAYS).mean() < DAILY_GAP_MIN_SHARE:
+        raise ValueError(
+            "NAV dates must be daily trading days: "
+            f"{gaps.le(DAILY_GAP_DAYS).mean():.0%} of gaps are <= {DAILY_GAP_DAYS} calendar "
+            f"days (need {DAILY_GAP_MIN_SHARE:.0%}) and the longest gap is {int(gaps.max())} "
+            f"days (limit {MAX_GAP_DAYS}); returns are annualised with 252 days per year"
+        )
     low, high = NAV_JUMP_BOUNDS
     for table, source in [(wide, "fund_prices.csv"), (bench, "benchmarks.csv")]:
         ratio = table / table.shift(1)
@@ -143,5 +158,5 @@ def load(directory: Path) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, lis
         "Required schema", "Unique entity-date keys", "Positive finite NAV", "TRY unit",
         "Fund referential integrity", "Benchmark coverage", "Complete common date grid",
         "Data classification", "Unique fund names", "Source cutoff", "Minimum observation history",
-        "Plausible one-day NAV moves"]]
+        "Plausible one-day NAV moves", "Daily observation frequency"]]
     return funds, wide, bench, checks
