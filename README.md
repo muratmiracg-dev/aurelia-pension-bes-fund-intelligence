@@ -25,7 +25,7 @@ advice, determine suitability or reproduce the official EGM evaluation process.
 
 | Demo universe | Analytical coverage | Engineering evidence |
 |---|---|---|
-| 30 fictional funds across 5 categories | 1Y, 3Y and full-history comparisons | 43 Python regression tests |
+| 30 fictional funds across 5 categories | 1Y, 3Y and full-history comparisons | 66 Python regression tests |
 | 36,900 NAV records over 1,230 dates | 3 model portfolios and 4 stress scenarios | 543 Python/JavaScript numerical comparisons |
 | 3 Jan 2022–18 Sep 2026 | 5 interactive application screens | 13 ingestion gates, SQL views and source hashes |
 

@@ -1,5 +1,16 @@
 # Change notes
 
+## 9 December 2026 — SQLite warehouse covered by the stale-artifact guard
+
+### Fixed
+- `tests/test_artifacts.py` compared every text artifact with a fresh build but skipped
+  `artifacts/aurelia_pension.sqlite` because the file is not byte-identical between runs, so
+  a stale warehouse (old metrics, a missing backtest column or an outdated view) passed CI.
+  The test now compares the committed database with a fresh build by schema and content: the
+  SQL of every table, view and index and every row of every table and view (floats at 10
+  significant digits). The README and validation record also quoted 43 / 63 tests and 12
+  quality gates; they now say 66 tests and 13 gates.
+
 ## 1 December 2026 — Daily-frequency ingestion control
 
 ### Fixed

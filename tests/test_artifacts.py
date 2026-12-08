@@ -1,6 +1,7 @@
 """Committed report artifacts must match a fresh build of the current code."""
 import re
 import shutil
+import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
@@ -21,7 +22,7 @@ def normalized(path: Path) -> str:
 
 
 # The SQLite file is rebuilt with the same rows but is not byte-identical between
-# runs, so it is excluded here.
+# runs, so it is compared by schema and content in test_sqlite_matches_fresh_build.
 TEXT_ARTIFACTS = (
     "Aurelia_Pension_BES_Dashboard.html",
     "dashboard_data.json",
@@ -64,6 +65,48 @@ class CommittedArtifactTests(unittest.TestCase):
                     f"artifacts/{name} is stale; run `python -m aurelia_pension build` "
                     "and commit the regenerated artifacts",
                 )
+
+    def test_sqlite_matches_fresh_build(self):
+        fresh = _sqlite_snapshot(self.root / "artifacts/aurelia_pension.sqlite")
+        committed = _sqlite_snapshot(REPO / "artifacts/aurelia_pension.sqlite")
+        self.assertEqual(
+            sorted(committed), sorted(fresh),
+            "artifacts/aurelia_pension.sqlite has different tables, views or indexes; "
+            "run `python -m aurelia_pension build`",
+        )
+        for name in sorted(fresh):
+            with self.subTest(object=name):
+                self.assertEqual(
+                    committed[name], fresh[name],
+                    f"{name} in artifacts/aurelia_pension.sqlite is stale; "
+                    "run `python -m aurelia_pension build` and commit the database",
+                )
+
+
+def _cell(value):
+    return format(value, ".10g") if isinstance(value, float) else value
+
+
+def _sqlite_snapshot(path: Path) -> dict:
+    """Schema SQL plus every row of every table and view, floats at 10 significant digits."""
+    uri = f"file:{path}?mode=ro"
+    with sqlite3.connect(uri, uri=True) as conn:
+        objects = conn.execute(
+            "SELECT type, name, sql FROM sqlite_master "
+            "WHERE name NOT LIKE 'sqlite_%' ORDER BY type, name"
+        ).fetchall()
+        snapshot = {}
+        for kind, name, sql in objects:
+            rows = None
+            if kind in ("table", "view"):
+                cursor = conn.execute(f'SELECT * FROM "{name}"')
+                columns = [d[0] for d in cursor.description]
+                rows = (columns, sorted(
+                    (tuple(_cell(v) for v in row) for row in cursor),
+                    key=repr,
+                ))
+            snapshot[f"{kind}:{name}"] = (sql, rows)
+    return snapshot
 
 
 if __name__ == "__main__":
